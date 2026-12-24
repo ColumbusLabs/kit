@@ -85,6 +85,14 @@ export function sort_routes(routes) {
 					if (!a) return -1;
 					if (!b) return +1;
 
+					// `[x+nn]` and `[u+nnnn]` escape a literal character, so the part is static text
+					// rather than a parameter, and outranks a dynamic part
+					const a_escaped = is_escape(a.content);
+					const b_escaped = is_escape(b.content);
+					if (a_escaped !== b_escaped) {
+						return a_escaped ? -1 : +1;
+					}
+
 					// get the next static chunk, so we can handle [...rest] edge cases
 					const next_a = segment_a[j + 1].content || segments_a[i + 1]?.[0].content;
 					const next_b = segment_b[j + 1].content || segments_b[i + 1]?.[0].content;
@@ -129,6 +137,15 @@ export function sort_routes(routes) {
 
 		return route_a.id < route_b.id ? +1 : -1;
 	});
+}
+
+/**
+ * Whether a `[...]` part is an `[x+nn]` or `[u+nnnn]` escape sequence. Route validation
+ * rejects malformed escapes, and no parameter name can start with `x+` or `u+`
+ * @param {string} content
+ */
+function is_escape(content) {
+	return content.startsWith('[x+') || content.startsWith('[u+');
 }
 
 /** @param {string} id */

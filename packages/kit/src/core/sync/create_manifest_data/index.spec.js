@@ -269,6 +269,129 @@ test('sorts routes correctly', () => {
 	expect(actual).toEqual(expected);
 });
 
+test('sorts static routes with [x+nn]/[u+nnnn] escapes ahead of dynamic routes', () => {
+	/**
+	 * @param {string[]} ids
+	 * @returns {string[]}
+	 */
+	const order = (ids) => {
+		const routes = /** @type {import('types').RouteData[]} */ (ids.map((id) => ({ id })));
+		return sort_routes(routes).map((route) => route.id);
+	};
+
+	// a sibling parameter with a matcher used to outrank the escaped static route
+	expect(order(['/esc/[slug=any]', '/esc/[x+2e]well-known'])).toEqual([
+		'/esc/[x+2e]well-known',
+		'/esc/[slug=any]'
+	]);
+	expect(order(['/u/[slug=any]', '/u/[u+002e]well-known'])).toEqual([
+		'/u/[u+002e]well-known',
+		'/u/[slug=any]'
+	]);
+	expect(order(['/esc2/[slug=any]', '/esc2/[x+3a]-[x+29]'])).toEqual([
+		'/esc2/[x+3a]-[x+29]',
+		'/esc2/[slug=any]'
+	]);
+	expect(order(['/mid/[slug=any]', '/mid/foo[x+2e]bar'])).toEqual([
+		'/mid/foo[x+2e]bar',
+		'/mid/[slug=any]'
+	]);
+	expect(order(['/emoji/[slug=any]', '/emoji/[u+1f600]'])).toEqual([
+		'/emoji/[u+1f600]',
+		'/emoji/[slug=any]'
+	]);
+
+	// parameters without a matcher, including ones that sort after the escape by route id
+	expect(order(['/bare/[z]', '/bare/[x+2e]'])).toEqual(['/bare/[x+2e]', '/bare/[z]']);
+	expect(order(['/p/[slug]', '/p/[x+2e]well-known'])).toEqual(['/p/[x+2e]well-known', '/p/[slug]']);
+
+	// rest and optional parameters
+	expect(order(['/r/[...rest]', '/r/[x+2e]well-known'])).toEqual([
+		'/r/[x+2e]well-known',
+		'/r/[...rest]'
+	]);
+	expect(order(['/o/[[maybe]]', '/o/[x+2e]x'])).toEqual(['/o/[x+2e]x', '/o/[[maybe]]']);
+
+	// an escape followed by a parameter is static text followed by a parameter
+	expect(order(['/m/[slug=any]', '/m/[x+2e][id]'])).toEqual(['/m/[x+2e][id]', '/m/[slug=any]']);
+	expect(order(['/m/[id]', '/m/[x+2e][id]'])).toEqual(['/m/[x+2e][id]', '/m/[id]']);
+	expect(order(['/m/[x+2e][id]', '/m/[x+2e]well-known'])).toEqual([
+		'/m/[x+2e]well-known',
+		'/m/[x+2e][id]'
+	]);
+
+	// plain static text still outranks an escaped static route, as it does any dynamic part
+	expect(order(['/s/[x+2e]well-known', '/s/.well-known'])).toEqual([
+		'/s/.well-known',
+		'/s/[x+2e]well-known'
+	]);
+});
+
+test('keeps the existing order of routes without escapes', () => {
+	/**
+	 * @param {string[]} ids
+	 * @returns {string[]}
+	 */
+	const order = (ids) => {
+		const routes = /** @type {import('types').RouteData[]} */ (ids.map((id) => ({ id })));
+		return sort_routes(routes).map((route) => route.id);
+	};
+
+	expect(order(['/plain/[slug=any]', '/plain/.well-known'])).toEqual([
+		'/plain/.well-known',
+		'/plain/[slug=any]'
+	]);
+	expect(order(['/[required]', '/[required=matcher]'])).toEqual([
+		'/[required=matcher]',
+		'/[required]'
+	]);
+	expect(order(['/[...rest]', '/[[optional]]', '/[required]'])).toEqual([
+		'/[required]',
+		'/[[optional]]',
+		'/[...rest]'
+	]);
+});
+
+test('sort_routes comparison is antisymmetric for escaped and dynamic routes', () => {
+	const ids = [
+		'/',
+		'/a',
+		'/.well-known',
+		'/[x+2e]well-known',
+		'/[u+002e]well-known',
+		'/[x+2e]',
+		'/[u+1f600]',
+		'/[x+3a]-[x+29]',
+		'/foo[x+2e]bar',
+		'/[x+2e][id]',
+		'/[slug]',
+		'/[slug=any]',
+		'/[z]',
+		'/[...rest]',
+		'/[[optional]]',
+		'/a/[x+2e]/b',
+		'/a/[slug=any]/b',
+		'/a/[...rest]'
+	];
+
+	/**
+	 * @param {string} a
+	 * @param {string} b
+	 * @returns {string}
+	 */
+	const first = (a, b) => {
+		const routes = /** @type {import('types').RouteData[]} */ ([{ id: a }, { id: b }]);
+		return sort_routes(routes)[0].id;
+	};
+
+	for (const a of ids) {
+		for (const b of ids) {
+			if (a === b) continue;
+			expect(first(a, b), `${a} vs ${b}`).toBe(first(b, a));
+		}
+	}
+});
+
 test('sorts routes with rest correctly', () => {
 	const { nodes, routes } = create('samples/rest');
 
