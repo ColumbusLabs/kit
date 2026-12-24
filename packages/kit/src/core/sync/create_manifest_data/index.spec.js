@@ -327,6 +327,25 @@ test('sorts static routes with [x+nn]/[u+nnnn] escapes ahead of dynamic routes',
 	]);
 });
 
+test('sorts static routes with escapes ahead of dynamic routes that start with static text', () => {
+	/**
+	 * @param {string[]} ids
+	 * @returns {string[]}
+	 */
+	const order = (ids) => {
+		const routes = /** @type {import('types').RouteData[]} */ (ids.map((id) => ({ id })));
+		return sort_routes(routes).map((route) => route.id);
+	};
+
+	expect(order(['/a/[slug]', '/[x+61]/foo'])).toEqual(['/[x+61]/foo', '/a/[slug]']);
+	expect(order(['/a/[slug=any]', '/[x+61]/foo'])).toEqual(['/[x+61]/foo', '/a/[slug=any]']);
+	expect(order(['/a/[...rest]', '/[x+61]/foo'])).toEqual(['/[x+61]/foo', '/a/[...rest]']);
+	expect(order(['/a[slug]', '/[x+61]b'])).toEqual(['/[x+61]b', '/a[slug]']);
+	expect(order(['/.[slug]', '/[x+2e]well-known'])).toEqual(['/[x+2e]well-known', '/.[slug]']);
+	expect(order(['/b/a/[slug]', '/b/[x+61]/c'])).toEqual(['/b/[x+61]/c', '/b/a/[slug]']);
+	expect(order(['/x/a[slug]', '/x/[x+61]'])).toEqual(['/x/[x+61]', '/x/a[slug]']);
+});
+
 test('keeps the existing order of routes without escapes', () => {
 	/**
 	 * @param {string[]} ids
